@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum BookingStatus {
+  INITIATED
+  PAYMENT_PENDING
+  PAYMENT_CONFIRMED
+  TICKET_ISSUED
+  SETTLED_WITH_AIRLINE
+  REFUNDED
+  FAILED
+}
+
+enum PaymentStatus {
+  REQUIRES_ACTION
+  SUBMITTED
+  CONFIRMED
+  RELEASED
+  REFUNDED
+  FAILED
+}
+
+enum SettlementStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  walletAddress String? @unique
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  bookings     Booking[]
+  payments     PaymentIntent[]
+}
+
+model Booking {
+  id            String        @id @default(uuid())
+  bookingHash   String        @unique
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+
+  status        BookingStatus @default(INITIATED)
+
+  origin        String
+  destination   String
+  travelDate    String
+  airlineCode   String
+  flightNumber  String
+
+  baseFare      BigInt
+  taxes         BigInt
+  platformFee   BigInt
+  totalAmount   BigInt
+  currency      String
+
+  airlineWallet String
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments      PaymentIntent[]
+  settlements   Settlement[]
+}
+
+model PaymentIntent {
+  id              String        @id @default(uuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  bookingId       String
+  booking         Booking       @relation(fields: [bookingId], references: [id])
+
+  status          PaymentStatus @default(REQUIRES_ACTION)
+
+  amount          BigInt
+  platformFeeBps  Int
+  platformFeeAmt  BigInt
+
+  payTxHash       String?
+  releaseTxHash   String?
+  refundTxHash    String?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model ChainEvent {
+  id         String   @id @default(uuid())
+  txHash     String
+  logIndex   Int
+  eventName  String
+  bookingHash String
+  payload    Json
+  createdAt  DateTime @default(now())
+
+  @@unique([txHash, logIndex])
+}
+
+model Settlement {
+  id            String          @id @default(uuid())
+  bookingId     String
+  booking       Booking         @relation(fields: [bookingId], references: [id])
+
+  airlineWallet String
+  airlineAmount BigInt
+  platformFee   BigInt
+
+  status        SettlementStatus @default(PENDING)
+  txHash        String?
+
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+}
